@@ -1,7 +1,7 @@
 """Find byte-identical images shared by dataset splits before training.
 
 Run python check_split_overlap.py data/train data/val data/test
-Pass two or more image directories. Exit codes are 0 for clean splits,
+Pass two or more distinct, non-nested image directories. Exit codes are 0 for clean splits,
 1 for overlap and 2 for invalid or unreadable inputs. Re-encoded images
 and adjacent frames need separate review.
 """
@@ -41,6 +41,16 @@ def main():
 
     matches = {}
     try:
+        roots = set()
+        for split in args.splits:
+            resolved = split.resolve(strict=True)
+            if resolved in roots:
+                parser.error(f"repeated split directory: {split}")
+            roots.add(resolved)
+        for root in roots:
+            if any(parent in roots for parent in root.parents):
+                parser.error(f"split nested inside another split: {root}")
+
         for index, root in enumerate(args.splits):
             count = 0
             for path in images(root):
