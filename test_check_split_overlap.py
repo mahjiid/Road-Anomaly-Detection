@@ -59,3 +59,34 @@ class SplitOverlapTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn("error:", result.stderr)
                 self.assertEqual(result.stdout, "")
+
+    def assert_invalid_roots(self, *roots):
+        result = self.check_splits(*roots)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("error:", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_repeated_root_after_normalizing_parent_reference(self):
+        self.assert_invalid_roots("train", "val/../train")
+
+    def test_nested_roots_in_either_order(self):
+        child = self.root / "train/route/frames"
+        child.mkdir(parents=True)
+        (child / "other.jpg").write_bytes(b"frame B")
+        for roots in (("train", child), (child, "train")):
+            with self.subTest(roots=roots):
+                self.assert_invalid_roots(*roots)
+
+    def test_symlink_alias_of_split(self):
+        try:
+            (self.root / "alias").symlink_to("train", target_is_directory=True)
+        except (NotImplementedError, OSError) as error:
+            self.skipTest(f"Cannot create directory symlink: {error}")
+        self.assert_invalid_roots("train", "alias")
+
+    def test_sibling_names_with_common_prefix_are_valid(self):
+        sibling = self.root / "train-extra"
+        sibling.mkdir()
+        (sibling / "other.jpg").write_bytes(b"frame B")
+        result = self.check_splits("train", "train-extra")
+        self.assertEqual(result.returncode, 0, result.stderr)
